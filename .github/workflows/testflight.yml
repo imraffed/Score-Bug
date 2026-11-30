@@ -21,6 +21,13 @@ jobs:
           for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
             if [ -z "${!name}" ]; then echo "::error::Repository secret $name is not set."; exit 1; fi
           done
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -n 1)
+          if [ -z "$XCODE" ]; then echo "::error::No Xcode 26 on this runner."; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
       - name: Generate Xcode project
         run: |
           brew install xcodegen
