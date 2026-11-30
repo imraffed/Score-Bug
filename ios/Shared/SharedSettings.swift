@@ -7,7 +7,7 @@ enum SharedSettings {
     static let defaults = UserDefaults(suiteName: appGroup) ?? .standard
 
     static var serverURL: String {
-        get { defaults.string(forKey: "serverURL") ?? "http://localhost:8787" }
+        get { defaults.string(forKey: "serverURL") ?? "https://score-bug.onrender.com" }
         set { defaults.set(newValue, forKey: "serverURL") }
     }
 
