@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { Apns, endPayload, makeJwt, startPayload, updatePayload } from '../src/apns.js';
+import { Apns, endPayload, makeJwt, scoreAlert, startPayload, updatePayload } from '../src/apns.js';
 import { Dispatcher } from '../src/dispatcher.js';
 import { createServer } from '../src/http.js';
 import { Poller } from '../src/poller.js';
@@ -96,10 +96,25 @@ test('apns payloads match what ActivityKit expects', () => {
   assert.equal(up.aps['content-state'].homeScore, 74);
   const start = startPayload(game, 100);
   assert.equal(start.aps['attributes-type'], 'ScoreBugAttributes');
-  assert.deepEqual(Object.keys(start.aps.attributes).sort(), ['away', 'gameId', 'home', 'league', 'leagueName', 'sport', 'startTime']);
+  assert.deepEqual(Object.keys(start.aps.attributes).sort(), ['away', 'gameId', 'home', 'league', 'leagueName', 'sport', 'startTime', 'tv']);
   assert.ok(start.aps.alert.title);
   assert.equal(endPayload(game.state, 100, 3600).aps['dismissal-date'], 3700);
   assert.ok(JSON.stringify(start).length < 4096, 'fits the APNs 4 KB limit');
+});
+
+test('score alerts fire only when a live score goes up', () => {
+  const { poller, advance } = rig();
+  poller.ingest('wnba', [ev(302, 74, 78)]);
+  const before = poller.games.get('wnba-500').state;
+  advance(4000); poller.ingest('wnba', [ev(300, 76, 78)]);
+  const game = poller.games.get('wnba-500');
+  const alert = scoreAlert(game, before);
+  assert.equal(alert.title, 'LVA scores');
+  assert.match(alert.body, /NYL 78, LVA 76/);
+  assert.equal(scoreAlert(game, game.state), null);
+  assert.equal(scoreAlert(game, null), null);
+  assert.deepEqual(updatePayload(game.state, 1, alert).aps.alert, { ...alert, sound: 'default' });
+  assert.equal(updatePayload(game.state, 1).aps.alert, undefined);
 });
 
 test('apns JWT is a valid ES256 signature', () => {

@@ -14,8 +14,23 @@ export function makeJwt({ key, keyId, teamId }, nowSeconds) {
   return `${head}.${claims}.${b64url(sig)}`;
 }
 
-export function updatePayload(state, nowSeconds) {
-  return { aps: { timestamp: nowSeconds, event: 'update', 'content-state': state } };
+/** `alert` lights up the screen and plays a haptic; used when the score changes. */
+export function updatePayload(state, nowSeconds, alert = null) {
+  const aps = { timestamp: nowSeconds, event: 'update', 'content-state': state };
+  if (alert) aps.alert = { title: alert.title, body: alert.body, sound: 'default' };
+  return { aps };
+}
+
+export function scoreAlert(game, prevState) {
+  if (!prevState || prevState.status !== 'in' || game.state.status !== 'in') return null;
+  const dh = game.state.homeScore - prevState.homeScore;
+  const da = game.state.awayScore - prevState.awayScore;
+  if (dh <= 0 && da <= 0) return null;
+  const scorer = dh > 0 ? game.home : game.away;
+  return {
+    title: `${scorer.abbr} scores`,
+    body: `${game.away.abbr} ${game.state.awayScore}, ${game.home.abbr} ${game.state.homeScore} · ${game.state.periodLabel}`,
+  };
 }
 
 export function endPayload(state, nowSeconds, lingerSeconds) {
@@ -35,6 +50,7 @@ export function startPayload(game, nowSeconds) {
         leagueName: attributes.leagueName,
         sport: attributes.sport,
         startTime: attributes.startTime,
+        tv: attributes.tv ?? null,
         home: attributes.home,
         away: attributes.away,
       },

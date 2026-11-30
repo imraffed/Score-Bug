@@ -26,6 +26,11 @@ enum SharedSettings {
         set { defaults.set(newValue, forKey: "delaySeconds") }
     }
 
+    static var scoreAlerts: Bool {
+        get { defaults.object(forKey: "scoreAlerts") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "scoreAlerts") }
+    }
+
     static var deviceId: String {
         if let id = defaults.string(forKey: "deviceId") { return id }
         let id = UUID().uuidString.lowercased()

@@ -125,6 +125,10 @@ export function createServer({ poller, store, fetchTeams, apiKey = '', log = con
           if (!Number.isInteger(body.delaySeconds) || body.delaySeconds < 0 || body.delaySeconds > 120) throw new HttpError(400, 'delaySeconds must be 0-120');
           fields.delaySeconds = body.delaySeconds;
         }
+        if ('scoreAlerts' in body) {
+          if (typeof body.scoreAlerts !== 'boolean') throw new HttpError(400, 'scoreAlerts must be true or false');
+          fields.scoreAlerts = body.scoreAlerts;
+        }
         if ('environment' in body) {
           if (!['sandbox', 'production'].includes(body.environment)) throw new HttpError(400, 'Bad environment');
           fields.environment = body.environment;

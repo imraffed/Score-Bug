@@ -1,11 +1,11 @@
 // Turns game changes into pushes: start a Live Activity shortly before a
 // followed team's game, update it on each visible change, end it at the final.
-import { endPayload, startPayload, updatePayload } from './apns.js';
+import { endPayload, scoreAlert, startPayload, updatePayload } from './apns.js';
 
 export class Dispatcher {
   constructor({ poller, store, apns, startLeadSeconds = 600, lingerSeconds = 3600, log = console.log, setTimer = setTimeout }) {
     Object.assign(this, { poller, store, apns, startLeadSeconds, lingerSeconds, log, setTimer });
-    poller.on('game', (game, prev, significant) => this.onGame(game, significant));
+    poller.on('game', (game, prev, significant) => this.onGame(game, significant, prev));
     poller.on('gone', (game) => store.forgetGame(game.id));
     this.sweep = setInterval(() => this.checkStarts(), 30_000);
     this.sweep.unref?.();
@@ -18,14 +18,18 @@ export class Dispatcher {
     else this.setTimer(fn, ms);
   }
 
-  onGame(game, significant) {
+  onGame(game, significant, prev = null) {
     this.#maybeStart(game);
     if (!significant) return;
     const now = () => Math.floor(Date.now() / 1000);
+    // Basketball scores too often for a buzz on every basket.
+    const alert = game.sport === 'basketball' ? null : scoreAlert(game, prev?.state);
     for (const { deviceId, pushToken, device } of this.store.activitiesForGame(game.id)) {
       const final = game.state.status === 'post';
       this.#later(device, async () => {
-        const payload = final ? endPayload(game.state, now(), this.lingerSeconds) : updatePayload(game.state, now());
+        const payload = final
+          ? endPayload(game.state, now(), this.lingerSeconds)
+          : updatePayload(game.state, now(), device?.scoreAlerts === false ? null : alert);
         const res = await this.apns.send(pushToken, payload, device?.environment);
         if (res.gone || final) this.store.removeActivity(deviceId, game.id);
         if (!res.ok) this.log(`[push] ${payload.aps.event} failed for ${game.id}: ${res.status ?? ''} ${res.reason ?? ''}`);

@@ -25,6 +25,12 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Buzz when a team scores", isOn: $model.scoreAlerts)
+                } footer: {
+                    Text("Lights up the bug and taps your wrist or pocket on goals, runs and touchdowns. Off for basketball, where it would never stop.")
+                }
+
+                Section {
                     TextField("Server address", text: $model.serverURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)

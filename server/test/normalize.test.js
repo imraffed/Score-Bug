@@ -4,7 +4,7 @@ import test from 'node:test';
 import { normalizeEvent, periodLabel, pushKey, teamColor } from '../src/normalize.js';
 
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url)));
-const STATE_KEYS = ['awayScore', 'bases', 'clockAsOf', 'clockRunning', 'clockSeconds', 'homeScore', 'periodLabel', 'possession', 'situation', 'status'];
+const STATE_KEYS = ['awayLine', 'awayNote', 'awayReds', 'awayScore', 'awayTimeouts', 'ballSpot', 'bases', 'clockAsOf', 'clockRunning', 'clockSeconds', 'homeLine', 'homeNote', 'homeReds', 'homeScore', 'homeTimeouts', 'lastPlay', 'matchup', 'periodLabel', 'possession', 'redZone', 'situation', 'status'];
 
 test('real ESPN events normalize into the shared game shape', () => {
   for (const league of ['ncaam', 'nfl', 'epl', 'nba', 'mlb']) {
@@ -64,14 +64,58 @@ test('live basketball has a clock; halftime does not', () => {
 });
 
 test('football situation and possession', () => {
-  const g = normalizeEvent('nfl', live('football', { situation: { shortDownDistanceText: '2nd & 7', possession: '9' } }));
+  const g = normalizeEvent('nfl', live('football', { situation: {
+    shortDownDistanceText: '2nd & 7', possession: '9', homeTimeouts: 3, awayTimeouts: 1, isRedZone: true,
+    possessionText: 'LV 14', lastPlay: { text: 'J. Allen pass complete to D. Kincaid for 12 yards' } } }));
   assert.equal(g.state.situation, '2ND & 7');
   assert.equal(g.state.possession, 'away');
+  assert.equal(g.state.homeTimeouts, 3);
+  assert.equal(g.state.awayTimeouts, 1);
+  assert.equal(g.state.redZone, true);
+  assert.equal(g.state.ballSpot, 'LV 14');
+  assert.match(g.state.lastPlay, /Kincaid/);
+});
+
+test('soccer scorers and red cards come from match details', () => {
+  const goal = (team, name, min, extra = {}) => ({ scoringPlay: true, team: { id: team }, clock: { displayValue: min }, athletesInvolved: [{ shortName: name }], ...extra });
+  const ev = live('soccer', { status: { type: { state: 'in', shortDetail: "67'" } }, details: [
+    goal('17', 'B. Saka', "23'"), goal('9', 'C. Palmer', "40'", { penaltyKick: true }), goal('17', 'B. Saka', "61'"),
+    { redCard: true, scoringPlay: false, team: { id: '9' }, athletesInvolved: [{ shortName: 'M. Caicedo' }] },
+    { yellowCard: true, scoringPlay: false, team: { id: '17' } },
+  ] });
+  const g = normalizeEvent('epl', ev);
+  assert.equal(g.state.homeNote, "Saka 23', 61'");
+  assert.equal(g.state.awayNote, "Palmer 40' (P)");
+  assert.equal(g.state.awayReds, 1);
+  assert.equal(g.state.homeReds, null);
+});
+
+test('hockey shots on goal are derived from saves', () => {
+  const ev = live('hockey', { status: { clock: 600, type: { state: 'in', shortDetail: '10:00 - 3rd' } } });
+  ev.competitions[0].competitors[0].score = '2';
+  ev.competitions[0].competitors[0].statistics = [{ name: 'saves', displayValue: '27' }];
+  ev.competitions[0].competitors[1].score = '3';
+  ev.competitions[0].competitors[1].statistics = [{ name: 'saves', displayValue: '26' }];
+  assert.equal(normalizeEvent('nhl', ev).state.situation, 'SOG 30-28');
+});
+
+test('records, TV channel and line score', () => {
+  const ev = live('basketball', { broadcasts: [{ market: 'home', names: ['Local'] }, { market: 'national', names: ['ESPN'] }] });
+  ev.competitions[0].competitors[0].records = [{ summary: '8-3' }];
+  ev.competitions[0].competitors[0].linescores = [{ value: 20 }, { value: 22 }];
+  const g = normalizeEvent('wnba', ev);
+  assert.equal(g.tv, 'ESPN');
+  assert.equal(g.home.record, '8-3');
+  assert.deepEqual(g.state.homeLine, [20, 22]);
+  assert.equal(g.state.awayLine, null);
 });
 
 test('baseball situation and runners', () => {
-  const ev = live('baseball', { status: { type: { state: 'in', shortDetail: 'Top 7th' } }, situation: { balls: 3, strikes: 2, outs: 2, onFirst: true, onSecond: false, onThird: true } });
+  const ev = live('baseball', { status: { type: { state: 'in', shortDetail: 'Top 7th' } }, situation: {
+    balls: 3, strikes: 2, outs: 2, onFirst: true, onSecond: false, onThird: true,
+    pitcher: { athlete: { shortName: 'G. Cole' } }, batter: { athlete: { shortName: 'R. Devers' } } } });
   const g = normalizeEvent('mlb', ev);
+  assert.equal(g.state.matchup, 'P G. Cole · AB R. Devers');
   assert.equal(g.state.situation, '2 OUT · 3-2');
   assert.deepEqual(g.state.bases, [true, false, true]);
   assert.equal(g.state.clockSeconds, null);
@@ -88,6 +132,7 @@ test('a ticking clock alone is not a visible change', () => {
   assert.equal(pushKey(s), pushKey({ ...s, clockSeconds: 290, clockAsOf: 99 }));
   assert.notEqual(pushKey(s), pushKey({ ...s, homeScore: 76 }));
   assert.notEqual(pushKey(s), pushKey({ ...s, clockRunning: true }));
+  assert.equal(pushKey(s), pushKey({ ...s, lastPlay: 'Anything' }), 'last play rides along, never triggers');
 });
 
 test('malformed events are skipped, not thrown', () => {

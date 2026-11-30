@@ -6,13 +6,14 @@ struct Game: Codable, Identifiable, Hashable {
     var leagueName: String
     var sport: String
     var startTime: Double
+    var tv: String?
     var home: TeamInfo
     var away: TeamInfo
     var state: GameState
 
     var attributes: ScoreBugAttributes {
         ScoreBugAttributes(gameId: id, league: league, leagueName: leagueName, sport: sport,
-                           startTime: startTime, home: home, away: away)
+                           startTime: startTime, tv: tv, home: home, away: away)
     }
 
     static let sample = Game(

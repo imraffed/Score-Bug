@@ -38,15 +38,23 @@ struct ScoreBugLiveActivity: Widget {
                     .minimumScaleFactor(0.7)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if state.bases != nil || !(state.situation ?? "").isEmpty {
-                        HStack(spacing: 10) {
-                            if let bases = state.bases, bases.count == 3 { BasesView(bases: bases, size: 6) }
-                            if let situation = state.situation { Text(situation) }
+                    VStack(spacing: 4) {
+                        if state.bases != nil || !(state.situation ?? "").isEmpty {
+                            HStack(spacing: 10) {
+                                if let bases = state.bases, bases.count == 3 { BasesView(bases: bases, size: 6) }
+                                if let situation = state.situation {
+                                    Text(situation).foregroundStyle(state.redZone == true ? Color(hex: "#FF4D4D") : Color.white.opacity(0.8))
+                                }
+                                if let spot = state.ballSpot { Text(spot) }
+                            }
                         }
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .padding(.top, 4)
+                        if let detail = attrs.detailLine(state) {
+                            Text(detail).lineLimit(2).multilineTextAlignment(.center)
+                        }
                     }
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(.top, 4)
                 }
             } compactLeading: {
                 IslandCompact(row: rows[0], state: state, recipe: recipe, scoreFirst: false)
@@ -84,6 +92,14 @@ struct LockScreenBug: View {
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .foregroundStyle(.white.opacity(0.6))
             BugView(attrs: attrs, state: state, recipe: SharedSettings.recipe)
+            if let detail = attrs.detailLine(state) {
+                Text(detail)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .padding(12)
     }
@@ -130,6 +146,9 @@ private struct IslandTeam: View {
                 if alignment == .leading { TeamDot(color: row.team.color) }
                 Text(row.team.abbr).font(recipe.labelFont(16))
                 if alignment == .trailing { TeamDot(color: row.team.color) }
+            }
+            if let timeouts = row.timeouts, state.status == "in" {
+                TimeoutDots(remaining: timeouts, size: 4).foregroundStyle(.white)
             }
             if state.status != "pre" {
                 Text("\(row.score)")

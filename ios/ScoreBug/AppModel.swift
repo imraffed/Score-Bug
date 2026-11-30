@@ -21,6 +21,13 @@ final class AppModel: ObservableObject {
     @Published var recipe: BugRecipe = SharedSettings.recipe
     @Published var customRecipe: BugRecipe = SharedSettings.customRecipe
     @Published var delaySeconds: Int = SharedSettings.delaySeconds
+    @Published var scoreAlerts: Bool = SharedSettings.scoreAlerts {
+        didSet {
+            guard scoreAlerts != oldValue else { return }
+            SharedSettings.scoreAlerts = scoreAlerts
+            Task { await syncDevice() }
+        }
+    }
     @Published var serverURL: String = SharedSettings.serverURL
     @Published var apiKey: String = SharedSettings.apiKey
 
@@ -177,7 +184,7 @@ final class AppModel: ObservableObject {
     }
 
     private func syncDevice() async {
-        var body: [String: Any] = ["teams": favorites, "delaySeconds": delaySeconds]
+        var body: [String: Any] = ["teams": favorites, "delaySeconds": delaySeconds, "scoreAlerts": scoreAlerts]
         #if DEBUG
         body["environment"] = "sandbox"
         #else

@@ -19,6 +19,9 @@ struct GamesView: View {
                     NavigationLink(value: game.id) {
                         VStack(alignment: .leading, spacing: 6) {
                             BugView(attrs: game.attributes, state: game.state, recipe: model.recipe, scale: 0.9)
+                            if let detail = game.attributes.detailLine(game.state) {
+                                Text(detail).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                            }
                             if model.activeGameIds.contains(game.id) {
                                 Label("On your Lock Screen", systemImage: "lock.iphone").font(.caption).foregroundStyle(.green)
                             }
@@ -58,6 +61,8 @@ struct GameDetailView: View {
                         .background(RoundedRectangle(cornerRadius: 22).fill(Color(hex: "#14181F")))
                         .animation(.snappy, value: game.state)
 
+                    GameDetails(game: game)
+
                     let active = model.activeGameIds.contains(game.id)
                     Button {
                         model.toggleActivity(for: game)
@@ -96,5 +101,60 @@ struct GameDetailView: View {
         }
         .navigationTitle(model.games[gameId].map { "\($0.away.abbr) at \($0.home.abbr)" } ?? "Game")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Everything the feed knows beyond the bug itself: score by period, scorers, last play.
+struct GameDetails: View {
+    let game: Game
+
+    var body: some View {
+        let attrs = game.attributes
+        let rows = attrs.lineup(game.state)
+        VStack(alignment: .leading, spacing: 12) {
+            if rows.contains(where: { !($0.line ?? []).isEmpty }) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Grid(horizontalSpacing: 12, verticalSpacing: 6) {
+                        let periods = rows.map { ($0.line ?? []).count }.max() ?? 0
+                        GridRow {
+                            Text("").gridColumnAlignment(.leading)
+                            ForEach(0..<periods, id: \.self) { Text("\($0 + 1)").foregroundStyle(.secondary) }
+                            Text("T").foregroundStyle(.secondary)
+                        }
+                        ForEach(rows) { row in
+                            GridRow {
+                                Text(row.team.abbr).fontWeight(.bold)
+                                ForEach(0..<periods, id: \.self) { i in
+                                    Text(i < (row.line ?? []).count ? "\(row.line![i])" : "–")
+                                }
+                                Text("\(row.score)").fontWeight(.bold)
+                            }
+                        }
+                    }
+                    .font(.system(.footnote, design: .monospaced))
+                    .monospacedDigit()
+                }
+            }
+            ForEach(rows) { row in
+                if let note = row.note {
+                    Label("\(row.team.abbr): \(note)", systemImage: "soccerball").font(.footnote)
+                }
+            }
+            if let matchup = game.state.matchup {
+                Label(matchup, systemImage: "figure.baseball").font(.footnote)
+            }
+            if let play = game.state.lastPlay, game.state.status == "in" {
+                Label(play, systemImage: "text.bubble").font(.footnote)
+            }
+            HStack(spacing: 14) {
+                ForEach(rows) { row in
+                    if let record = row.team.record { Text("\(row.team.abbr) \(record)") }
+                }
+                if let tv = game.tv { Label(tv, systemImage: "tv") }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

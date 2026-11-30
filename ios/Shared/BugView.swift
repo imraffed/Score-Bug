@@ -58,6 +58,16 @@ struct BugView: View {
             if state.possession == row.side {
                 Image(systemName: "arrowtriangle.left.fill").font(.system(size: 8 * scale))
             }
+            if let reds = row.reds, reds > 0 {
+                RoundedRectangle(cornerRadius: 1.5 * scale)
+                    .fill(Color(hex: "#E5202B"))
+                    .frame(width: 7 * scale, height: 10 * scale)
+                    .overlay(RoundedRectangle(cornerRadius: 1.5 * scale).stroke(Color.white.opacity(0.7), lineWidth: 0.5))
+                    .accessibilityLabel("\(reds) red card\(reds == 1 ? "" : "s")")
+            }
+            if let timeouts = row.timeouts, state.status == "in" {
+                TimeoutDots(remaining: timeouts, size: 4 * scale)
+            }
             Spacer(minLength: 4 * scale)
             if state.status != "pre" {
                 Text("\(row.score)")
@@ -151,6 +161,10 @@ struct BugView: View {
                 }
                 if let situation = state.situation, !situation.isEmpty {
                     Text(situation)
+                        .foregroundStyle(state.redZone == true ? Color(hex: "#FF4D4D") : metaColor)
+                }
+                if let spot = state.ballSpot, !spot.isEmpty {
+                    Text(spot).opacity(0.85)
                 }
             }
         }
@@ -222,6 +236,25 @@ struct ClockText: View {
     static func format(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded(.down)))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// Timeouts left, as filled dots out of three.
+struct TimeoutDots: View {
+    let remaining: Int
+    var size: CGFloat = 4
+
+    var body: some View {
+        HStack(spacing: size * 0.6) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(.foreground)
+                    .opacity(i < remaining ? 1 : 0.25)
+                    .frame(width: size, height: size)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(remaining) timeouts left")
     }
 }
 
