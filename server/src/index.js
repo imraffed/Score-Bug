@@ -13,7 +13,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 const store = new Store(env.DATA_FILE ?? path.join(root, 'data', 'devices.json'));
 const poller = new Poller({ fetchScoreboard, liveMs: Number(env.POLL_LIVE_MS) || 4000, idleMs: Number(env.POLL_IDLE_MS) || 60_000, clockMode: env.CLOCK_MODE === 'infer' ? 'infer' : 'step', clockPushMinMs: (Number(env.CLOCK_PUSH_MIN_SECONDS) || 10) * 1000, log });
-const apns = new Apns({ key: env.APNS_KEY, keyPath: env.APNS_KEY_PATH, keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, bundleId: env.APNS_BUNDLE_ID, log });
+const apns = new Apns({ key: env.APNS_KEY, keyPath: env.APNS_KEY_PATH, keyId: env.APNS_KEY_ID?.trim(), teamId: env.APNS_TEAM_ID?.trim() || 'DXRJBMCTRX', bundleId: env.APNS_BUNDLE_ID?.trim() || 'com.jeffmchale.scorebug', log });
 new Dispatcher({ poller, store, apns, startLeadSeconds: Number(env.START_LEAD_SECONDS) || 600, lingerSeconds: Number(env.LINGER_SECONDS) || 3600, log });
 
 if (env.LOG_CHANGES) {

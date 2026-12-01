@@ -67,7 +67,7 @@ export function createServer({ poller, store, fetchTeams, apns = null, apiKey = 
     if (req.method === 'GET' && parts.length === 0) return { html: DEBUG_PAGE };
     if (req.method === 'GET' && url.pathname === '/health') {
       const push = apns
-        ? { mode: apns.enabled ? 'live' : 'dry-run (no Apple push key configured)', sent: apns.sent ?? 0, failed: apns.failed ?? 0, lastError: apns.lastError ?? null }
+        ? { mode: apns.enabled ? 'live' : `dry-run, missing: ${(apns.missing ?? []).join(', ')}`, sent: apns.sent ?? 0, failed: apns.failed ?? 0, lastError: apns.lastError ?? null }
         : null;
       const phones = { devices: Object.keys(store.devices).length, liveActivities: Object.keys(store.activities).length };
       return { json: { ok: true, push, phones, leagues: poller.status() } };

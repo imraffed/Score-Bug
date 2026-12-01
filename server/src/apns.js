@@ -80,6 +80,9 @@ export class Apns {
     this.bundleId = bundleId;
     const pem = normalizeKey(key) || (keyPath ? fs.readFileSync(keyPath, 'utf8') : '');
     this.enabled = Boolean(pem && keyId && teamId && bundleId);
+    // Names of whatever is still missing, for the /health page. Never the values.
+    this.missing = [['APNS_KEY', pem], ['APNS_KEY_ID', keyId], ['APNS_TEAM_ID', teamId], ['APNS_BUNDLE_ID', bundleId]]
+      .filter(([, v]) => !v).map(([name]) => name);
     if (this.enabled) {
       crypto.createPrivateKey(pem); // fail at startup, not on the first push, if the key is unreadable
       this.auth = { key: pem, keyId, teamId };
