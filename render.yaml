@@ -9,3 +9,13 @@ services:
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
+    envVars:
+      - key: APNS_TEAM_ID
+        value: DXRJBMCTRX
+      - key: APNS_BUNDLE_ID
+        value: com.jeffmchale.scorebug
+      # The push key itself is a secret: set APNS_KEY_ID and APNS_KEY in Render's dashboard.
+      - key: APNS_KEY_ID
+        sync: false
+      - key: APNS_KEY
+        sync: false

@@ -37,7 +37,7 @@ would send. To send real pushes, create an APNs key in your Apple Developer acco
 
 | Variable | Meaning |
 |---|---|
-| `APNS_KEY_PATH` | Path to the `.p8` key file (never commit it) |
+| `APNS_KEY` or `APNS_KEY_PATH` | The `.p8` push key: its text, or a path to the file (never commit it) |
 | `APNS_KEY_ID`, `APNS_TEAM_ID` | From the Apple Developer portal |
 | `APNS_BUNDLE_ID` | The app's bundle ID |
 | `API_KEY` | Optional. If set, the app must send it as a bearer token |

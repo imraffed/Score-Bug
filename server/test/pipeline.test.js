@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { Apns, endPayload, makeJwt, scoreAlert, startPayload, updatePayload } from '../src/apns.js';
+import { Apns, endPayload, makeJwt, normalizeKey, scoreAlert, startPayload, updatePayload } from '../src/apns.js';
 import { Dispatcher } from '../src/dispatcher.js';
 import { createServer } from '../src/http.js';
 import { Poller } from '../src/poller.js';
@@ -115,6 +115,40 @@ test('score alerts fire only when a live score goes up', () => {
   assert.equal(scoreAlert(game, null), null);
   assert.deepEqual(updatePayload(game.state, 1, alert).aps.alert, { ...alert, sound: 'default' });
   assert.equal(updatePayload(game.state, 1).aps.alert, undefined);
+});
+
+test('push key is accepted however it was pasted', () => {
+  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const body = pem.split('\n').filter((l) => l && !l.includes('-----')).join('');
+  for (const pasted of [pem, pem.replace(/\n/g, '\\n'), body, pem.split('\n').filter((l) => !l.includes('-----')).join('\n')]) {
+    assert.doesNotThrow(() => crypto.createPrivateKey(normalizeKey(pasted)));
+  }
+  assert.equal(normalizeKey(''), '');
+  const apns = new Apns({ key: body, keyId: 'K', teamId: 'T', bundleId: 'com.x', log: () => {} });
+  assert.equal(apns.enabled, true);
+  assert.throws(() => new Apns({ key: 'not a key', keyId: 'K', teamId: 'T', bundleId: 'com.x' }));
+});
+
+test('live updates carry a stale date; heartbeat resends a quiet live game', async () => {
+  const { poller } = rig();
+  const store = new Store(null);
+  const sent = [];
+  const apns = { send: async (token, payload) => (sent.push(payload.aps), { ok: true }) };
+  const d = new Dispatcher({ poller, store, apns, log: () => {} });
+  clearInterval(d.sweep);
+  poller.ingest('wnba', [ev(302, 74, 78)]);
+  store.upsertDevice('device-aaaa', {});
+  store.setActivity('device-aaaa', 'wnba-500', '11'.repeat(32));
+  d.heartbeat(Date.now() + 60_000);
+  await Promise.resolve();
+  assert.equal(sent.length, 0, 'recently pushed: nothing to do');
+  d.heartbeat(Date.now() + 6 * 60_000);
+  await Promise.resolve();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].event, 'update');
+  assert.ok(sent[0]['stale-date'] > sent[0].timestamp);
+  assert.equal(updatePayload({ status: 'post' }, 1)['aps']['stale-date'], undefined);
 });
 
 test('apns JWT is a valid ES256 signature', () => {

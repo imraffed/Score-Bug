@@ -33,7 +33,6 @@ final class AppModel: ObservableObject {
 
     let activities = LiveActivityManager()
     private var pollTask: Task<Void, Never>?
-    private var startToken: String?
 
     var leagueGames: [Game] {
         games.values.filter { $0.league == selectedLeague }.sorted {
@@ -46,8 +45,7 @@ final class AppModel: ObservableObject {
     // MARK: Lifecycle
 
     func launch() async {
-        activities.onStartToken = { [weak self] token in
-            self?.startToken = token
+        activities.onStartToken = { [weak self] _ in
             Task { await self?.syncDevice() }
         }
         activities.onActivityToken = { [weak self] gameId, token in
@@ -68,6 +66,15 @@ final class AppModel: ObservableObject {
         pollTask?.cancel()
         pollTask = nil
         guard active else { return }
+        // The server may have restarted and forgotten this phone; tell it again each time.
+        Task { [weak self] in
+            guard let self else { return }
+            await self.syncDevice()
+            let live = Set(self.activities.activeGameIds)
+            for (gameId, token) in self.activities.activityTokens where live.contains(gameId) {
+                await self.registerActivity(gameId: gameId, token: token)
+            }
+        }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -190,7 +197,7 @@ final class AppModel: ObservableObject {
         #else
         body["environment"] = "production"
         #endif
-        if let startToken { body["pushToStartToken"] = startToken }
+        if let startToken = activities.startToken { body["pushToStartToken"] = startToken }
         try? await API.current.put("/v1/devices/\(SharedSettings.deviceId)", json: body)
     }
 

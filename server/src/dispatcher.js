@@ -6,9 +6,28 @@ export class Dispatcher {
   constructor({ poller, store, apns, startLeadSeconds = 600, lingerSeconds = 3600, log = console.log, setTimer = setTimeout }) {
     Object.assign(this, { poller, store, apns, startLeadSeconds, lingerSeconds, log, setTimer });
     poller.on('game', (game, prev, significant) => this.onGame(game, significant, prev));
-    poller.on('gone', (game) => store.forgetGame(game.id));
-    this.sweep = setInterval(() => this.checkStarts(), 30_000);
+    poller.on('gone', (game) => {
+      store.forgetGame(game.id);
+      this.lastPushAt?.delete(game.id);
+    });
+    /** @type {Map<string, number>} when each game last had a push sent */
+    this.lastPushAt = new Map();
+    this.sweep = setInterval(() => {
+      this.checkStarts();
+      this.heartbeat();
+    }, 30_000);
     this.sweep.unref?.();
+  }
+
+  // A live game can go minutes with nothing to report (halftime, a long review). Resend
+  // the current state every five minutes so the bug never goes stale while pushes work.
+  heartbeat(now = Date.now()) {
+    for (const game of this.poller.games.values()) {
+      if (game.state.status !== 'in') continue;
+      if (now - (this.lastPushAt.get(game.id) ?? 0) < 5 * 60_000) continue;
+      if (this.store.activitiesForGame(game.id).length === 0) continue;
+      this.onGame(game, true, null);
+    }
   }
 
   // TV Sync: hold each phone's push by the delay its owner chose.
@@ -24,6 +43,7 @@ export class Dispatcher {
     const now = () => Math.floor(Date.now() / 1000);
     // Basketball scores too often for a buzz on every basket.
     const alert = game.sport === 'basketball' ? null : scoreAlert(game, prev?.state);
+    this.lastPushAt.set(game.id, Date.now());
     for (const { deviceId, pushToken, device } of this.store.activitiesForGame(game.id)) {
       const final = game.state.status === 'post';
       this.#later(device, async () => {

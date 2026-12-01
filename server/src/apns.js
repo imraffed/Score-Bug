@@ -14,9 +14,23 @@ export function makeJwt({ key, keyId, teamId }, nowSeconds) {
   return `${head}.${claims}.${b64url(sig)}`;
 }
 
+// If no push arrives for this long during a live game, iOS marks the bug as stale and
+// the app draws "RECONNECTING" instead of pretending to be live.
+export const STALE_AFTER_SECONDS = 10 * 60;
+
+/** Accepts the .p8 file's full text, or only its base64 body, with real or escaped newlines. */
+export function normalizeKey(text) {
+  const raw = String(text ?? '').replace(/\\n/g, '\n').trim();
+  if (!raw) return '';
+  if (raw.includes('BEGIN')) return `${raw}\n`;
+  const body = raw.replace(/\s+/g, '').match(/.{1,64}/g).join('\n');
+  return `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----\n`;
+}
+
 /** `alert` lights up the screen and plays a haptic; used when the score changes. */
 export function updatePayload(state, nowSeconds, alert = null) {
   const aps = { timestamp: nowSeconds, event: 'update', 'content-state': state };
+  if (state.status === 'in') aps['stale-date'] = nowSeconds + STALE_AFTER_SECONDS;
   if (alert) aps.alert = { title: alert.title, body: alert.body, sound: 'default' };
   return { aps };
 }
@@ -61,11 +75,18 @@ export function startPayload(game, nowSeconds) {
 }
 
 export class Apns {
-  constructor({ keyPath, keyId, teamId, bundleId, log = console.log } = {}) {
+  constructor({ key, keyPath, keyId, teamId, bundleId, log = console.log } = {}) {
     this.log = log;
     this.bundleId = bundleId;
-    this.enabled = Boolean(keyPath && keyId && teamId && bundleId);
-    if (this.enabled) this.auth = { key: fs.readFileSync(keyPath, 'utf8'), keyId, teamId };
+    const pem = normalizeKey(key) || (keyPath ? fs.readFileSync(keyPath, 'utf8') : '');
+    this.enabled = Boolean(pem && keyId && teamId && bundleId);
+    if (this.enabled) {
+      crypto.createPrivateKey(pem); // fail at startup, not on the first push, if the key is unreadable
+      this.auth = { key: pem, keyId, teamId };
+    }
+    this.sent = 0;
+    this.failed = 0;
+    this.lastError = null;
     this.sessions = {};
     this.jwt = null;
     this.jwtAt = 0;
@@ -120,7 +141,11 @@ export class Apns {
       req.on('data', (d) => (data += d));
       req.on('error', (err) => resolve({ ok: false, reason: err.message }));
       req.on('close', () => {
-        if (status === 200) return resolve({ ok: true, status });
+        if (status === 200) {
+          this.sent += 1;
+          return resolve({ ok: true, status });
+        }
+        this.failed += 1;
         let reason = data;
         try {
           reason = JSON.parse(data).reason;
@@ -128,6 +153,7 @@ export class Apns {
           /* keep raw */
         }
         const gone = status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered' || reason === 'ExpiredToken';
+        this.lastError = `${status} ${reason}`;
         resolve({ ok: false, status, reason, gone });
       });
       req.end(body);

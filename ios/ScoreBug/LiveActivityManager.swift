@@ -15,6 +15,14 @@ final class LiveActivityManager {
 
     private var observed = Set<String>()
     private var started = false
+    /// Latest push token per game, kept so the app can re-register after the server restarts.
+    private(set) var activityTokens: [String: String] = [:]
+    private(set) var startToken: String?
+
+    /// How long a live bug may go without an update before iOS marks it stale.
+    private static func staleDate(for state: GameState) -> Date? {
+        state.status == "in" ? Date().addingTimeInterval(10 * 60) : nil
+    }
 
     var enabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -39,7 +47,9 @@ final class LiveActivityManager {
         }
         Task {
             for await data in Activity<ScoreBugAttributes>.pushToStartTokenUpdates {
-                self.onStartToken?(Self.hex(data))
+                let token = Self.hex(data)
+                self.startToken = token
+                self.onStartToken?(token)
             }
         }
     }
@@ -49,7 +59,9 @@ final class LiveActivityManager {
         let gameId = activity.attributes.gameId
         Task {
             for await data in activity.pushTokenUpdates {
-                self.onActivityToken?(gameId, Self.hex(data))
+                let token = Self.hex(data)
+                self.activityTokens[gameId] = token
+                self.onActivityToken?(gameId, token)
             }
         }
         Task {
@@ -61,7 +73,7 @@ final class LiveActivityManager {
 
     func start(_ game: Game) throws {
         guard !isActive(game.id) else { return }
-        let content = ActivityContent(state: game.state, staleDate: nil)
+        let content = ActivityContent(state: game.state, staleDate: Self.staleDate(for: game.state))
         let activity: Activity<ScoreBugAttributes>
         do {
             activity = try Activity<ScoreBugAttributes>.request(attributes: game.attributes, content: content, pushType: .token)
@@ -77,6 +89,7 @@ final class LiveActivityManager {
         for activity in Activity<ScoreBugAttributes>.activities where activity.attributes.gameId == gameId {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
+        activityTokens[gameId] = nil
         onChange?()
     }
 
@@ -87,7 +100,7 @@ final class LiveActivityManager {
             guard activity.activityState == .active || activity.activityState == .stale,
                   let game = byId[activity.attributes.gameId],
                   activity.content.state != game.state else { continue }
-            let content = ActivityContent(state: game.state, staleDate: nil)
+            let content = ActivityContent(state: game.state, staleDate: Self.staleDate(for: game.state))
             if game.state.status == "post" {
                 await activity.end(content, dismissalPolicy: .after(Date().addingTimeInterval(3600)))
             } else {

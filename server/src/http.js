@@ -33,7 +33,7 @@ async function readJson(req) {
   throw new HttpError(400, 'Body must be a JSON object');
 }
 
-export function createServer({ poller, store, fetchTeams, apiKey = '', log = console.log }) {
+export function createServer({ poller, store, fetchTeams, apns = null, apiKey = '', log = console.log }) {
   const teamCache = new Map();
 
   function authorize(req) {
@@ -65,7 +65,13 @@ export function createServer({ poller, store, fetchTeams, apiKey = '', log = con
     const q = url.searchParams;
 
     if (req.method === 'GET' && parts.length === 0) return { html: DEBUG_PAGE };
-    if (req.method === 'GET' && url.pathname === '/health') return { json: { ok: true, leagues: poller.status() } };
+    if (req.method === 'GET' && url.pathname === '/health') {
+      const push = apns
+        ? { mode: apns.enabled ? 'live' : 'dry-run (no Apple push key configured)', sent: apns.sent ?? 0, failed: apns.failed ?? 0, lastError: apns.lastError ?? null }
+        : null;
+      const phones = { devices: Object.keys(store.devices).length, liveActivities: Object.keys(store.activities).length };
+      return { json: { ok: true, push, phones, leagues: poller.status() } };
+    }
     if (parts[0] !== 'v1') throw new HttpError(404, 'Not found');
     authorize(req);
 
